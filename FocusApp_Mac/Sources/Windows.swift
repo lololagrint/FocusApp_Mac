@@ -170,6 +170,6 @@ struct CountdownView: View {
         .padding(5)
         .frame(width: 130, height: 58, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8)
-            .fill(model.urgent ? Color.red.opacity(0.96) : Color.black.opacity(0.94)))
+            .fill(model.urgent ? Color.red.opacity(0.68) : Color.black.opacity(0.58)))
     }
 }
