@@ -27,6 +27,8 @@ struct Config: Codable {
     var sessionLastUsed: [String: TimeInterval]?
     var restrictionsEnabled: Bool?
     var cooldownSeconds: Int?
+    var sessionBlockMinutes: Int?
+    var sessionBlockedUntil: [String: TimeInterval]?
 }
 
 enum BlockReason { case daily, session }
@@ -61,6 +63,8 @@ final class Store: ObservableObject {
     @Published var sessionResetMinutes = 5
     @Published var restrictionsEnabled = true
     @Published var cooldownSeconds = 10
+    @Published var sessionBlockMinutes = 5
+    var sessionBlockedUntil: [String: TimeInterval] = [:]
     // Une entrée par seconde utilisée, horodatée, pour une fenêtre glissante de 24 h.
     var usageEvents: [String: [TimeInterval]] = [:]
     var sessionLastUsed: [String: TimeInterval] = [:]
@@ -80,6 +84,8 @@ final class Store: ObservableObject {
             sessionResetMinutes = max(1, c.sessionResetMinutes)
             restrictionsEnabled = c.restrictionsEnabled ?? true
             cooldownSeconds = min(120, max(0, c.cooldownSeconds ?? 10))
+            sessionBlockMinutes = min(180, max(1, c.sessionBlockMinutes ?? 5))
+            sessionBlockedUntil = c.sessionBlockedUntil ?? [:]
             if let events = c.usageEvents {
                 usageEvents = events
             } else {
@@ -163,7 +169,9 @@ final class Store: ObservableObject {
                                 sessionUsage: live.session,
                                 sessionLastUsed: sessionLastUsed,
                                 restrictionsEnabled: restrictionsEnabled,
-                                cooldownSeconds: cooldownSeconds))
+                                cooldownSeconds: cooldownSeconds,
+                                sessionBlockMinutes: sessionBlockMinutes,
+                                sessionBlockedUntil: sessionBlockedUntil))
     }
     func setTracked(_ app: InstalledApp, _ on: Bool) {
         if on {
