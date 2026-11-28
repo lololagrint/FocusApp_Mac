@@ -95,10 +95,6 @@ final class Engine {
                     }
                 }
             } else {
-                    countdown.hide()
-                    presentBlock(l, reason: reason, now: now)
-                }
-            } else {
                 store.addUsage(id, at: now)
                 store.live.session[id, default: 0] += 1
                 store.sessionLastUsed[id] = nowSeconds
@@ -149,8 +145,8 @@ final class Engine {
         previousRemaining[l.bundleID] = (reasonKey, r.seconds)
 
         if crossed {
-            let remText = r.seconds > 600 ? "\\(r.seconds / 60) min" : formatClock(r.seconds)
-            Notifier.post(title: l.name, body: "Il reste \\(remText) avant la \\(label).")
+            let remText = r.seconds > 600 ? "\(r.seconds / 60) min" : formatClock(r.seconds)
+            Notifier.post(title: l.name, body: "Il reste \(remText) avant la \(label).")
             NSSound.beep()
         }
     }
@@ -159,12 +155,10 @@ final class Engine {
         let message: String
         switch reason {
         case .daily:
-            message = "Limite des dernières 24 heures atteinte (\\(l.dailyMinutes) min).\nLe temps se libérera progressivement lorsque les minutes utilisées sortiront de la période glissante de 24 h."
+            message = "Limite des dernières 24 heures atteinte (\(l.dailyMinutes) min).\nLe temps se libérera progressivement lorsque les minutes utilisées sortiront de la période glissante de 24 h."
         case .session:
-            let last = store.sessionLastUsed[l.bundleID] ?? now.timeIntervalSince1970
-            let away = max(0, now.timeIntervalSince1970 - last)
-            let wait = max(1, Int(ceil((TimeInterval(store.sessionResetMinutes * 60) - away) / 60)))
-            message = "Limite de session atteinte ((l.sessionMinutes) min).\nFais une pause d'environ (wait) min sans utiliser cette application."
+            let wait = waitMinutes ?? store.sessionBlockMinutes
+            message = "Quota de session atteint (\(l.sessionMinutes) min).\nApplication bloquée pendant encore \(wait) min. Elle sera ensuite déverrouillée automatiquement."
         }
         blockWindow.show(name: l.name, message: message, icon: IconCache.icon(l.path))
         // L'application suivie n'est jamais masquée ni quittée : fenêtres et documents restent ouverts.
