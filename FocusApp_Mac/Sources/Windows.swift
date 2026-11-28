@@ -35,11 +35,14 @@ final class BlockWindowController {
         model.message = message
         model.icon = icon
         if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 340),
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 170),
                              styleMask: [.titled], backing: .buffered, defer: false)
             w.title = "FocusControl"
             w.isReleasedWhenClosed = false
             w.level = .screenSaver
+            w.isOpaque = false
+            w.backgroundColor = .clear
+            w.alphaValue = 0.88
             w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             w.standardWindowButton(.closeButton)?.isHidden = true
             w.standardWindowButton(.miniaturizeButton)?.isHidden = true
@@ -100,19 +103,23 @@ struct BlockView: View {
     @ObservedObject var model: BlockModel
     var onClose: () -> Void
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 5) {
             if let icon = model.icon {
-                Image(nsImage: icon).resizable().frame(width: 72, height: 72)
+                Image(nsImage: icon).resizable().frame(width: 32, height: 32)
             }
-            Text("Application bloquée").font(.system(size: 26, weight: .bold))
-            Text(model.appName).font(.title2)
+            Text("Application bloquée").font(.system(size: 15, weight: .bold))
+            Text(model.appName).font(.system(size: 12, weight: .medium))
             Text(model.message)
+                .font(.system(size: 10))
                 .multilineTextAlignment(.center)
+                .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("OK", action: onClose)
+            Button("OK", action: onClose).controlSize(.small)
         }
-        .padding(30)
-        .frame(width: 520, height: 340)
+        .foregroundColor(.white)
+        .padding(10)
+        .frame(width: 260, height: 170)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.48)))
     }
 }
 
