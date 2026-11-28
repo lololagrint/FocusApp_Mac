@@ -160,16 +160,19 @@ final class Engine {
             let wait = waitMinutes ?? store.sessionBlockMinutes
             message = "Quota de session atteint (\(l.sessionMinutes) min).\nApplication bloquée pendant encore \(wait) min. Elle sera ensuite déverrouillée automatiquement."
         }
-        blockWindow.show(name: l.name, message: message, icon: IconCache.icon(l.path))
-
-        // Masquer après l'activation de la fenêtre FocusControl : cela évite
-        // que l'activation de l'alerte ne laisse l'application bloquée au premier plan,
-        // notamment lorsqu'elle occupe un espace plein écran.
+        // Masquer l'application cible AVANT d'afficher l'alerte.
+        // En plein écran, activer d'abord FocusControl peut seulement changer
+        // d'espace sans que l'application cible reçoive correctement l'ordre Hide.
         let bundleID = l.bundleID
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID) {
-                _ = app.hide()
-            }
+        let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+        for app in runningApps where !app.isHidden {
+            _ = app.hide()
+        }
+
+        // Afficher ensuite l'alerte sans activer FocusControl : elle reste visible
+        // au-dessus des espaces, tandis que l'application cible demeure ouverte.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            self.blockWindow.show(name: l.name, message: message, icon: IconCache.icon(l.path))
         }
     }
 }
