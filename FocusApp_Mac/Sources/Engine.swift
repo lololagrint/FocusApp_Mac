@@ -39,14 +39,20 @@ final class Engine {
         // à chaque réouverture pour permettre la sauvegarde du travail.
         if fid != lastFront {
             lastFront = fid
-            if let id = fid, let l = store.limits[id], store.blockReason(l) != nil {
-                graceUntil[id] = now.addingTimeInterval(10)
+            if store.restrictionsEnabled, let id = fid, let l = store.limits[id], store.blockReason(l) != nil {
+                graceUntil[id] = now.addingTimeInterval(TimeInterval(store.cooldownSeconds))
                 blockWindow.hide()
             }
         }
 
         if let id = fid, let l = store.limits[id] {
-            if let reason = store.blockReason(l) {
+            if !store.restrictionsEnabled {
+                countdown.hide()
+                blockWindow.hide()
+                store.addUsage(id, at: now)
+                store.live.session[id, default: 0] += 1
+                store.sessionLastUsed[id] = nowSeconds
+            } else if let reason = store.blockReason(l) {
                 if let g = graceUntil[id], now < g {
                     let left = Int(ceil(g.timeIntervalSince(now)))
                     countdown.show(title: l.name,
