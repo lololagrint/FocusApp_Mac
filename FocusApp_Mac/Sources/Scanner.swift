@@ -1,11 +1,17 @@
 import Foundation
 
 enum AppScanner {
-    /// Parcourt les emplacements habituels, sans limite sur le nombre d'apps.
-    /// Exclut les apps de fond (LSUIElement / LSBackgroundOnly) et FocusControl lui-même.
+    /// Parcourt les emplacements habituels sans limite artificielle de profondeur
+    /// ni de nombre d'applications.
     static func scan(extra: [InstalledApp]) -> [InstalledApp] {
         let fm = FileManager.default
-        let roots = ["/Applications", "/System/Applications", NSHomeDirectory() + "/Applications"]
+        let roots = [
+            "/Applications",
+            "/System/Applications",
+            "/System/Library/CoreServices/Applications",
+            "/Library",
+            NSHomeDirectory() + "/Applications"
+        ]
         let ownID = Bundle.main.bundleIdentifier
         var found: [String: InstalledApp] = [:]
 
@@ -17,7 +23,9 @@ enum AppScanner {
         }
 
         func consider(_ url: URL) {
-            guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier, id != ownID else { return }
+            guard let bundle = Bundle(url: url),
+                  let id = bundle.bundleIdentifier,
+                  id != ownID else { return }
             let info = bundle.infoDictionary ?? [:]
             if isTrue(info["LSUIElement"]) || isTrue(info["LSBackgroundOnly"]) { return }
             if found[id] != nil { return }
@@ -27,21 +35,27 @@ enum AppScanner {
         }
 
         for root in roots {
+            var isDirectory: ObjCBool = false
+            guard fm.fileExists(atPath: root, isDirectory: &isDirectory),
+                  isDirectory.boolValue else { continue }
             let url = URL(fileURLWithPath: root, isDirectory: true)
             guard let en = fm.enumerator(at: url,
                                          includingPropertiesForKeys: [.isDirectoryKey],
-                                         options: [.skipsHiddenFiles],
+                                         options: [.skipsHiddenFiles, .skipsPackageDescendants],
                                          errorHandler: { _, _ in true }) else { continue }
             for case let item as URL in en {
                 if item.pathExtension.lowercased() == "app" {
                     en.skipDescendants()
                     consider(item)
-                } else if en.level > 4 {
-                    en.skipDescendants()
                 }
             }
         }
-        for a in extra where found[a.id] == nil && a.id != ownID { found[a.id] = a }
-        return found.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+
+        for app in extra where found[app.id] == nil && app.id != ownID {
+            found[app.id] = app
+        }
+        return found.values.sorted {
+            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
     }
 }
