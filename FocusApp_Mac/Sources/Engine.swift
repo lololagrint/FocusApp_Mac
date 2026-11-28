@@ -92,7 +92,11 @@ final class Engine {
         let previous = previousRemaining[l.bundleID]
         let crossed: Bool
         if let previous = previous, previous.reason == reasonKey {
-            if r.seconds <= 300 {
+            if previous.seconds > 600 && r.seconds <= 600 {
+                crossed = true
+            } else if previous.seconds > 300 && r.seconds <= 300 {
+                crossed = true
+            } else if r.seconds <= 300 {
                 crossed = previous.seconds > r.seconds && previous.seconds / 60 != r.seconds / 60
             } else {
                 crossed = previous.seconds > r.seconds && previous.seconds / 300 != r.seconds / 300
