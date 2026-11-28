@@ -75,10 +75,6 @@ final class Engine {
                                    text: formatClock(left), urgent: true)
                 } else {
                     countdown.hide()
-                    // Masquer l'application sans la quitter ni fermer ses fenêtres.
-                    for app in NSRunningApplication.runningApplications(withBundleIdentifier: id) {
-                        app.hide()
-                    }
                     if reason == .session {
                         if store.sessionBlockedUntil[id] == nil {
                             store.sessionBlockedUntil[id] = nowSeconds + TimeInterval(store.sessionBlockMinutes * 60)
@@ -165,6 +161,15 @@ final class Engine {
             message = "Quota de session atteint (\(l.sessionMinutes) min).\nApplication bloquée pendant encore \(wait) min. Elle sera ensuite déverrouillée automatiquement."
         }
         blockWindow.show(name: l.name, message: message, icon: IconCache.icon(l.path))
-        // L'application suivie n'est jamais masquée ni quittée : fenêtres et documents restent ouverts.
+
+        // Masquer après l'activation de la fenêtre FocusControl : cela évite
+        // que l'activation de l'alerte ne laisse l'application bloquée au premier plan,
+        // notamment lorsqu'elle occupe un espace plein écran.
+        let bundleID = l.bundleID
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID) {
+                _ = app.hide()
+            }
+        }
     }
 }
