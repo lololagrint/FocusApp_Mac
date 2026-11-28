@@ -54,13 +54,28 @@ struct DashboardView: View {
                     }
                 }
             }
-            HStack {
-                Stepper(value: Binding(get: { store.sessionResetMinutes },
-                                       set: { store.sessionResetMinutes = $0; store.save() }),
-                        in: 1...120) {
-                    Text("Une session se termine après \(store.sessionResetMinutes) min d'absence de l'application")
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Toggle("Activer les restrictions", isOn: Binding(
+                        get: { store.restrictionsEnabled },
+                        set: { store.restrictionsEnabled = $0; store.save() }
+                    ))
+                    Spacer()
+                    Stepper(value: Binding(
+                        get: { store.cooldownSeconds },
+                        set: { store.cooldownSeconds = $0; store.save() }
+                    ), in: 0...120) {
+                        Text("Délai de grâce : \(store.cooldownSeconds) s")
+                    }
                 }
-                Spacer()
+                HStack {
+                    Stepper(value: Binding(get: { store.sessionResetMinutes },
+                                           set: { store.sessionResetMinutes = $0; store.save() }),
+                            in: 1...120) {
+                        Text("Réinitialiser la session après \(store.sessionResetMinutes) min d'absence")
+                    }
+                    Spacer()
+                }
             }
             .padding(.horizontal, 8)
         }
