@@ -29,10 +29,19 @@ final class Engine {
         let fid = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let resetAfter = TimeInterval(store.sessionResetMinutes * 60)
 
+        // Déverrouille les applications à la fin du blocage après session.
+        for (id, until) in Array(store.sessionBlockedUntil) where nowSeconds >= until {
+            store.sessionBlockedUntil[id] = nil
+            store.live.session[id] = 0
+            store.sessionLastUsed[id] = nil
+            previousRemaining[id] = nil
+            store.save()
+        }
+
         // Réinitialise les sessions après une absence suffisamment longue,
         // y compris si FocusControl a été fermé puis relancé.
         for (id, last) in Array(store.sessionLastUsed) {
-            if id != fid && nowSeconds - last >= resetAfter {
+            if id != fid && store.sessionBlockedUntil[id] == nil && nowSeconds - last >= resetAfter {
                 store.live.session[id] = 0
                 store.sessionLastUsed[id] = nil
                 previousRemaining[id] = nil
@@ -57,7 +66,16 @@ final class Engine {
                 store.live.session[id, default: 0] += 1
                 store.sessionLastUsed[id] = nowSeconds
             } else if let reason = store.blockReason(l) {
-                if let g = graceUntil[id], now < g {
+                if reason == .session && store.sessionBlockedUntil[id] == nil {
+                    store.sessionBlockedUntil[id] = nowSeconds + TimeInterval(store.sessionBlockMinutes * 60)
+                    store.save()
+                }
+                if reason == .session, let until = store.sessionBlockedUntil[id], nowSeconds < until {
+                    graceUntil[id] = nil
+                    countdown.hide()
+                    let wait = Int(ceil((until - nowSeconds) / 60))
+                    presentBlock(l, reason: reason, now: now, waitMinutes: wait)
+                } else if let g = graceUntil[id], now < g {
                     let left = Int(ceil(g.timeIntervalSince(now)))
                     countdown.show(title: l.name,
                                    subtitle: "Sauvegarde ton travail avant le blocage",
@@ -117,17 +135,17 @@ final class Engine {
         previousRemaining[l.bundleID] = (reasonKey, r.seconds)
 
         if crossed {
-            let remText = r.seconds > 600 ? "(r.seconds / 60) min" : formatClock(r.seconds)
-            Notifier.post(title: l.name, body: "Il reste (remText) avant la (label).")
+            let remText = r.seconds > 600 ? "\\(r.seconds / 60) min" : formatClock(r.seconds)
+            Notifier.post(title: l.name, body: "Il reste \\(remText) avant la \\(label).")
             NSSound.beep()
         }
     }
 
-    private func presentBlock(_ l: AppLimit, reason: BlockReason, now: Date) {
+    private func presentBlock(_ l: AppLimit, reason: BlockReason, now: Date, waitMinutes: Int? = nil) {
         let message: String
         switch reason {
         case .daily:
-            message = "Limite des dernières 24 heures atteinte ((l.dailyMinutes) min).\nLe temps se libérera progressivement lorsque les minutes utilisées sortiront de la période glissante de 24 h."
+            message = "Limite des dernières 24 heures atteinte (\\(l.dailyMinutes) min).\nLe temps se libérera progressivement lorsque les minutes utilisées sortiront de la période glissante de 24 h."
         case .session:
             let last = store.sessionLastUsed[l.bundleID] ?? now.timeIntervalSince1970
             let away = max(0, now.timeIntervalSince1970 - last)
@@ -135,6 +153,6 @@ final class Engine {
             message = "Limite de session atteinte ((l.sessionMinutes) min).\nFais une pause d'environ (wait) min sans utiliser cette application."
         }
         blockWindow.show(name: l.name, message: message, icon: IconCache.icon(l.path))
-        for a in NSRunningApplication.runningApplications(withBundleIdentifier: l.bundleID) { a.hide() }
+        // L'application suivie n'est jamais masquée ni quittée : fenêtres et documents restent ouverts.
     }
 }
