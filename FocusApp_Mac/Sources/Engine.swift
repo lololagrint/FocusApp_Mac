@@ -20,6 +20,10 @@ final class Engine {
     }
 
     private func tick() {
+        if !store.restrictionsEnabled {
+            blockWindow.hide()
+            countdown.hide()
+        }
         let now = Date()
         let nowSeconds = now.timeIntervalSince1970
         let fid = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
