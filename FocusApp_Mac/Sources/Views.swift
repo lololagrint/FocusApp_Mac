@@ -142,10 +142,19 @@ struct AppRow: View {
                     Text(limit.dailyMinutes == 0 ? "Jour : illimité" : "Jour : \(limit.dailyMinutes) min")
                         .frame(width: 120, alignment: .leading)
                 }
-                Stepper(value: binding(\.sessionMinutes), in: 0...1440, step: 5) {
+                HStack(spacing: 5) {
+                    Button(action: decreaseSessionLimit) {
+                        Image(systemName: "minus.circle")
+                    }
+                    .disabled(limit.sessionMinutes == 0)
                     Text(limit.sessionMinutes == 0 ? "Session : illimitée" : "Session : \(limit.sessionMinutes) min")
                         .frame(width: 120, alignment: .leading)
+                    Button(action: increaseSessionLimit) {
+                        Image(systemName: "plus.circle")
+                    }
                 }
+                .buttonStyle(PlainButtonStyle())
+                .help("Réglage par 1 min jusqu'à 5 min, puis par 5 min")
             }
             Button(action: { store.remove(limit.bundleID) }) {
                 Image(systemName: "xmark.circle")
@@ -161,6 +170,22 @@ struct AppRow: View {
                     l[keyPath: kp] = v
                     store.update(l)
                 })
+    }
+
+    private func setSessionLimit(_ value: Int) {
+        guard var l = store.limits[limit.bundleID] else { return }
+        l.sessionMinutes = min(1440, max(0, value))
+        store.update(l)
+    }
+
+    private func decreaseSessionLimit() {
+        let value = limit.sessionMinutes
+        setSessionLimit(value <= 5 ? value - 1 : max(5, value - 5))
+    }
+
+    private func increaseSessionLimit() {
+        let value = limit.sessionMinutes
+        setSessionLimit(value < 5 ? value + 1 : value + 5)
     }
 }
 
