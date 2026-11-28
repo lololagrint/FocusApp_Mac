@@ -19,7 +19,12 @@ struct InstalledApp: Identifiable, Hashable {
 struct Config: Codable {
     var limits: [AppLimit]
     var sessionResetMinutes: Int
-    var usage: [String: [String: Int]]   // "yyyy-MM-dd" -> bundleID -> secondes
+    // Ancien format (limites par jour civil), conservé pour migration.
+    var usage: [String: [String: Int]]
+    // Nouveau format : horodatages Unix des secondes d'utilisation.
+    var usageEvents: [String: [TimeInterval]]?
+    var sessionUsage: [String: Int]?
+    var sessionLastUsed: [String: TimeInterval]?
 }
 
 enum BlockReason { case daily, session }
@@ -44,7 +49,7 @@ enum Persistence {
 /// Données qui changent chaque seconde (séparées pour ne pas rafraîchir toute l'UI).
 final class Live: ObservableObject {
     @Published var tick = 0
-    var session: [String: Int] = [:]   // secondes de session en cours, par app
+    var session: [String: Int] = [:]
 }
 
 final class Store: ObservableObject {
@@ -52,7 +57,9 @@ final class Store: ObservableObject {
     @Published var installed: [InstalledApp] = []
     @Published var scanning = false
     @Published var sessionResetMinutes = 5
-    var usage: [String: [String: Int]] = [:]
+    // Une entrée par seconde utilisée, horodatée, pour une fenêtre glissante de 24 h.
+    var usageEvents: [String: [TimeInterval]] = [:]
+    var sessionLastUsed: [String: TimeInterval] = [:]
     let live = Live()
 
     private static let formatter: DateFormatter = {
@@ -67,15 +74,44 @@ final class Store: ObservableObject {
         if let c = Persistence.load() {
             limits = Dictionary(c.limits.map { ($0.bundleID, $0) }, uniquingKeysWith: { a, _ in a })
             sessionResetMinutes = max(1, c.sessionResetMinutes)
-            usage = c.usage
+            if let events = c.usageEvents {
+                usageEvents = events
+            } else {
+                // Migration prudente de l'ancien compteur journalier : le temps du jour
+                // est conservé comme consommé pendant les 24 h suivant la migration.
+                let legacyToday = c.usage[Store.dayKey()] ?? [:]
+                let now = Date().timeIntervalSince1970
+                for (id, seconds) in legacyToday where seconds > 0 {
+                    usageEvents[id] = Array(repeating: now, count: min(seconds, 86400))
+                }
+            }
+            live.session = c.sessionUsage ?? [:]
+            sessionLastUsed = c.sessionLastUsed ?? [:]
         }
-        let keys = usage.keys.sorted()
-        if keys.count > 60 { for k in keys.prefix(keys.count - 60) { usage[k] = nil } }
+        pruneUsageEvents()
     }
 
     // MARK: Temps
-    func usedToday(_ id: String) -> Int { usage[Store.dayKey()]?[id] ?? 0 }
-    func addUsage(_ id: String) { usage[Store.dayKey(), default: [:]][id, default: 0] += 1 }
+    func usedToday(_ id: String) -> Int {
+        let cutoff = Date().timeIntervalSince1970 - 86400
+        return usageEvents[id, default: []].reduce(0) { $0 + ($1 >= cutoff ? 1 : 0) }
+    }
+
+    func addUsage(_ id: String, at date: Date = Date()) {
+        usageEvents[id, default: []].append(date.timeIntervalSince1970)
+        // Évite de conserver les secondes devenues inutiles.
+        if usageEvents[id, default: []].count > 86400 {
+            usageEvents[id] = Array(usageEvents[id, default: []].suffix(86400))
+        }
+    }
+
+    private func pruneUsageEvents() {
+        let cutoff = Date().timeIntervalSince1970 - 86400
+        for id in Array(usageEvents.keys) {
+            let recent = usageEvents[id, default: []].filter { $0 >= cutoff }
+            if recent.isEmpty { usageEvents[id] = nil } else { usageEvents[id] = recent }
+        }
+    }
 
     func remainingDaily(_ l: AppLimit) -> Int? {
         l.dailyMinutes > 0 ? max(0, l.dailyMinutes * 60 - usedToday(l.bundleID)) : nil
@@ -104,9 +140,13 @@ final class Store: ObservableObject {
 
     // MARK: Réglages
     func save() {
+        pruneUsageEvents()
         Persistence.save(Config(limits: Array(limits.values),
                                 sessionResetMinutes: sessionResetMinutes,
-                                usage: usage))
+                                usage: [:],
+                                usageEvents: usageEvents,
+                                sessionUsage: live.session,
+                                sessionLastUsed: sessionLastUsed))
     }
     func setTracked(_ app: InstalledApp, _ on: Bool) {
         if on {
