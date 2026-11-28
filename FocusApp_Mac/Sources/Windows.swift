@@ -35,7 +35,7 @@ final class BlockWindowController {
         model.message = message
         model.icon = icon
         if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 170),
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 325, height: 213),
                              styleMask: [.titled], backing: .buffered, defer: false)
             w.title = "FocusControl"
             w.isReleasedWhenClosed = false
@@ -117,22 +117,22 @@ struct BlockView: View {
     @ObservedObject var model: BlockModel
     var onClose: () -> Void
     var body: some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 6) {
             if let icon = model.icon {
-                Image(nsImage: icon).resizable().frame(width: 32, height: 32)
+                Image(nsImage: icon).resizable().frame(width: 40, height: 40)
             }
-            Text("Application bloquée").font(.system(size: 15, weight: .bold))
-            Text(model.appName).font(.system(size: 12, weight: .medium))
+            Text("Application bloquée").font(.system(size: 19, weight: .bold))
+            Text(model.appName).font(.system(size: 15, weight: .medium))
             Text(model.message)
-                .font(.system(size: 10))
+                .font(.system(size: 12.5))
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
             Button("OK", action: onClose).controlSize(.small)
         }
         .foregroundColor(.white)
-        .padding(10)
-        .frame(width: 260, height: 170)
+        .padding(12.5)
+        .frame(width: 325, height: 213)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.48)))
     }
 }
