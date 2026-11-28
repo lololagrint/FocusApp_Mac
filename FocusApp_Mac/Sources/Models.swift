@@ -93,8 +93,17 @@ final class Store: ObservableObject {
 
     // MARK: Temps
     func usedToday(_ id: String) -> Int {
+        let events = usageEvents[id, default: []]
         let cutoff = Date().timeIntervalSince1970 - 86400
-        return usageEvents[id, default: []].reduce(0) { $0 + ($1 >= cutoff ? 1 : 0) }
+        // Les événements sont ajoutés dans l'ordre : recherche binaire pour
+        // éviter de parcourir jusqu'à 86 400 secondes à chaque rafraîchissement.
+        var low = 0
+        var high = events.count
+        while low < high {
+            let mid = low + (high - low) / 2
+            if events[mid] < cutoff { low = mid + 1 } else { high = mid }
+        }
+        return events.count - low
     }
 
     func addUsage(_ id: String, at date: Date = Date()) {
