@@ -1,0 +1,47 @@
+import Foundation
+
+enum AppScanner {
+    /// Parcourt les emplacements habituels, sans limite sur le nombre d'apps.
+    /// Exclut les apps de fond (LSUIElement / LSBackgroundOnly) et FocusControl lui-même.
+    static func scan(extra: [InstalledApp]) -> [InstalledApp] {
+        let fm = FileManager.default
+        let roots = ["/Applications", "/System/Applications", NSHomeDirectory() + "/Applications"]
+        let ownID = Bundle.main.bundleIdentifier
+        var found: [String: InstalledApp] = [:]
+
+        func isTrue(_ v: Any?) -> Bool {
+            if let b = v as? Bool { return b }
+            if let s = v as? String { return s == "1" || s.lowercased() == "true" }
+            if let n = v as? NSNumber { return n.boolValue }
+            return false
+        }
+
+        func consider(_ url: URL) {
+            guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier, id != ownID else { return }
+            let info = bundle.infoDictionary ?? [:]
+            if isTrue(info["LSUIElement"]) || isTrue(info["LSBackgroundOnly"]) { return }
+            if found[id] != nil { return }
+            var name = fm.displayName(atPath: url.path)
+            if name.hasSuffix(".app") { name = String(name.dropLast(4)) }
+            found[id] = InstalledApp(id: id, name: name, path: url.path)
+        }
+
+        for root in roots {
+            let url = URL(fileURLWithPath: root, isDirectory: true)
+            guard let en = fm.enumerator(at: url,
+                                         includingPropertiesForKeys: [.isDirectoryKey],
+                                         options: [.skipsHiddenFiles],
+                                         errorHandler: { _, _ in true }) else { continue }
+            for case let item as URL in en {
+                if item.pathExtension.lowercased() == "app" {
+                    en.skipDescendants()
+                    consider(item)
+                } else if en.level > 4 {
+                    en.skipDescendants()
+                }
+            }
+        }
+        for a in extra where found[a.id] == nil && a.id != ownID { found[a.id] = a }
+        return found.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+}
