@@ -1,20 +1,27 @@
 # FocusControl Mac
 
-Contrôle du temps d'utilisation des applications (macOS 11 Big Sur, Mac Intel). Local, sans compte ni réseau.
+Contrôle du temps d'utilisation des applications sur macOS 11 Big Sur et versions ultérieures, Mac Intel. Données locales, sans compte ni connexion réseau.
 
 ## Compiler
-1. `xcode-select --install` (Command Line Tools), ou Xcode 13.x.
-2. `./build.sh`
-3. `open build/FocusControl.app` (au premier lancement : clic droit > Ouvrir si Gatekeeper proteste ; accepter les notifications).
+1. Installer les Command Line Tools : `xcode-select --install` (ou utiliser Xcode 13.x).
+2. Depuis ce dossier : `./build.sh`
+3. Lancer : `open build/FocusControl.app`. Au premier lancement, utiliser clic droit > Ouvrir si Gatekeeper le demande et autoriser les notifications.
 
-## Règles implémentées
-- Limite journalière et limite de session par app (0 = illimité).
-- Session = temps cumulé au premier plan ; elle repart à zéro après N min d'absence de l'app (réglable, 5 par défaut).
-- Avertissements : toutes les 5 min, puis chaque minute sous 5 min (notification + bip) ; compte à rebours flottant sous 10 min.
-- Blocage : fenêtre au premier plan + masquage de l'app bloquée. Réouverture = 10 s de grâce, puis la fenêtre revient.
-- Données : ~/Library/Application Support/FocusControl/config.json
+## Fonctionnalités
+- Limite des dernières 24 heures et limite de session indépendantes par application (0 = illimité).
+- La limite des 24 heures est glissante : chaque seconde d'utilisation sort du calcul 24 heures après son enregistrement.
+- Session = temps cumulé au premier plan ; elle est réinitialisée après N minutes d'absence de l'application (réglable, 5 min par défaut).
+- Les compteurs de session et les données de suivi sont sauvegardés localement et restaurés au redémarrage.
+- Avertissements au franchissement des paliers de 5 minutes, puis de chaque minute sous 5 minutes ; compte à rebours flottant sous 10 minutes.
+- Blocage dissuasif : fenêtre au premier plan, masquage de l'application surveillée et délai de grâce de 10 secondes à sa réouverture.
+- Tableau de bord et sélection des applications avec recherche et actualisation.
 
-## Limites connues
-- Blocage dissuasif : quitter FocusControl le désactive.
-- Le temps compte tant que l'app est au premier plan, même sans activité (pas de détection d'inactivité).
-- Les temps de session ne sont pas conservés si FocusControl est relancé.
+## Données
+`~/Library/Application Support/FocusControl/config.json`
+
+## Limites techniques
+- Le blocage n'est pas inviolable : macOS ne permet pas à une application ordinaire d'empêcher absolument la fermeture de FocusControl ou tout contournement.
+- Le temps est compté lorsque l'application surveillée est au premier plan, même sans activité clavier/souris.
+- Les notifications dépendent des autorisations et réglages de macOS.
+- Les applications sont recherchées dans les dossiers Applications usuels et les dossiers système associés ; les apps protégées ou non accessibles peuvent ne pas être listées.
+- La compilation et le comportement doivent encore être vérifiés sur un Mac Intel sous macOS Big Sur.
