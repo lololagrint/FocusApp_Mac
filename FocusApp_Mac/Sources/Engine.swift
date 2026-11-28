@@ -1,5 +1,4 @@
 import AppKit
-import ApplicationServices
 
 /// Surveille l'application active chaque seconde, compte le temps, avertit et bloque.
 final class Engine {
@@ -11,7 +10,6 @@ final class Engine {
     private var graceUntil: [String: Date] = [:]
     private var previousRemaining: [String: (reason: String, seconds: Int)] = [:]
     private var ticks = 0
-    private var minimizedForBlock: Set<String> = []
 
     init(store: Store) { self.store = store }
 
@@ -56,7 +54,6 @@ final class Engine {
             lastFront = fid
             if store.restrictionsEnabled, let id = fid, let l = store.limits[id], store.blockReason(l) != nil {
                 graceUntil[id] = now.addingTimeInterval(TimeInterval(store.cooldownSeconds))
-                minimizedForBlock.remove(id)
                 blockWindow.hide()
             }
         }
@@ -78,7 +75,10 @@ final class Engine {
                                    text: formatClock(left), urgent: true)
                 } else {
                     countdown.hide()
-                    minimizeFrontWindow(of: id)
+                    // Masquer l'application sans la quitter ni fermer ses fenêtres.
+                    for app in NSRunningApplication.runningApplications(withBundleIdentifier: id) {
+                        app.hide()
+                    }
                     if reason == .session {
                         if store.sessionBlockedUntil[id] == nil {
                             store.sessionBlockedUntil[id] = nowSeconds + TimeInterval(store.sessionBlockMinutes * 60)
@@ -152,36 +152,6 @@ final class Engine {
             let remText = r.seconds > 600 ? "\(r.seconds / 60) min" : formatClock(r.seconds)
             Notifier.post(title: l.name, body: "Il reste \(remText) avant la \(label).")
             NSSound.beep()
-        }
-    }
-
-    /// Minimise la fenêtre active de l'application limitée sans quitter ni masquer son processus.
-    /// macOS demande l'autorisation Accessibilité pour contrôler la fenêtre d'une autre application.
-    private func minimizeFrontWindow(of bundleID: String) {
-        guard !minimizedForBlock.contains(bundleID) else { return }
-        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { return }
-        let appElement = AXUIElementCreateApplication(app.processIdentifier)
-
-        var focusedValue: CFTypeRef?
-        let focusedError = AXUIElementCopyAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, &focusedValue)
-        var window: AXUIElement?
-        if focusedError == .success, let focusedValue = focusedValue {
-            window = (focusedValue as! AXUIElement)
-        } else {
-            var windowsValue: CFTypeRef?
-            if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsValue) == .success,
-               let windows = windowsValue as? [AXUIElement] {
-                window = windows.first
-            }
-        }
-
-        guard let targetWindow = window else { return }
-        let result = AXUIElementSetAttributeValue(targetWindow, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
-        if result == .success {
-            minimizedForBlock.insert(bundleID)
-        } else if !AXIsProcessTrusted() {
-            // Le système affichera la demande d'autorisation au prochain contrôle explicite.
-            _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeRetainedValue() as String: true] as CFDictionary)
         }
     }
 
