@@ -27,7 +27,7 @@ final class Engine {
 
         // Réinitialise les sessions après une absence suffisamment longue,
         // y compris si FocusControl a été fermé puis relancé.
-        for (id, last) in store.sessionLastUsed {
+        for (id, last) in Array(store.sessionLastUsed) {
             if id != fid && nowSeconds - last >= resetAfter {
                 store.live.session[id] = 0
                 store.sessionLastUsed[id] = nil
