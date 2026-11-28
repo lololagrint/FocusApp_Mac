@@ -66,21 +66,35 @@ final class Engine {
                 store.live.session[id, default: 0] += 1
                 store.sessionLastUsed[id] = nowSeconds
             } else if let reason = store.blockReason(l) {
-                if reason == .session && store.sessionBlockedUntil[id] == nil {
-                    store.sessionBlockedUntil[id] = nowSeconds + TimeInterval(store.sessionBlockMinutes * 60)
-                    store.save()
-                }
-                if reason == .session, let until = store.sessionBlockedUntil[id], nowSeconds < until {
-                    graceUntil[id] = nil
-                    countdown.hide()
-                    let wait = Int(ceil((until - nowSeconds) / 60))
-                    presentBlock(l, reason: reason, now: now, waitMinutes: wait)
-                } else if let g = graceUntil[id], now < g {
+                // La fenêtre de grâce est accordée à chaque réouverture, sans
+                // remettre à zéro le chronomètre de blocage déjà commencé.
+                if let g = graceUntil[id], now < g {
                     let left = Int(ceil(g.timeIntervalSince(now)))
                     countdown.show(title: l.name,
                                    subtitle: "Sauvegarde ton travail avant le blocage",
                                    text: formatClock(left), urgent: true)
                 } else {
+                    countdown.hide()
+                    if reason == .session {
+                        if store.sessionBlockedUntil[id] == nil {
+                            store.sessionBlockedUntil[id] = nowSeconds + TimeInterval(store.sessionBlockMinutes * 60)
+                            store.save()
+                        }
+                        if let until = store.sessionBlockedUntil[id], nowSeconds >= until {
+                            store.sessionBlockedUntil[id] = nil
+                            store.live.session[id] = 0
+                            store.sessionLastUsed[id] = nil
+                            store.save()
+                        } else {
+                            let until = store.sessionBlockedUntil[id] ?? nowSeconds
+                            let wait = max(1, Int(ceil((until - nowSeconds) / 60)))
+                            presentBlock(l, reason: reason, now: now, waitMinutes: wait)
+                        }
+                    } else {
+                        presentBlock(l, reason: reason, now: now)
+                    }
+                }
+            } else {
                     countdown.hide()
                     presentBlock(l, reason: reason, now: now)
                 }
