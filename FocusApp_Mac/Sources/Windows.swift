@@ -51,8 +51,9 @@ final class BlockWindowController {
             w.center()
             window = w
         }
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        // Ne pas activer FocusControl : cela évite de perturber le changement
+        // d'espace lorsque l'application cible était en plein écran.
+        window?.orderFrontRegardless()
     }
 
     func hide() { window?.orderOut(nil) }
