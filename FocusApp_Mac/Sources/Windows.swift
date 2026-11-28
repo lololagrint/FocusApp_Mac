@@ -69,6 +69,7 @@ final class CountdownModel: ObservableObject {
 final class CountdownPanel {
     private var panel: NSPanel?
     private let model = CountdownModel()
+    private var isDismissed = false
 
     func show(title: String, subtitle: String, text: String, urgent: Bool) {
         model.title = title
@@ -76,27 +77,40 @@ final class CountdownPanel {
         model.text = text
         model.urgent = urgent
         if panel == nil {
-            let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 260, height: 100),
+            let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 130, height: 58),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             p.level = .floating
             p.isOpaque = false
             p.backgroundColor = .clear
             p.hasShadow = true
-            p.ignoresMouseEvents = true
+            // Les clics sont activés pour permettre d'utiliser le bouton de masquage.
+            p.ignoresMouseEvents = false
             p.hidesOnDeactivate = false
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            p.contentView = NSHostingView(rootView: CountdownView(model: model))
+            p.contentView = NSHostingView(rootView: CountdownView(model: model, onHide: { [weak self] in
+                self?.dismiss()
+            }))
             panel = p
         }
-        guard let p = panel else { return }
+        guard let p = panel, !isDismissed else { return }
         if !p.isVisible, let s = NSScreen.main {
             let f = s.visibleFrame
-            p.setFrameOrigin(NSPoint(x: f.maxX - 260 - 16, y: f.maxY - 100 - 16))
+            p.setFrameOrigin(NSPoint(x: f.maxX - 130 - 8, y: f.maxY - 58 - 8))
         }
         p.orderFrontRegardless()
     }
 
-    func hide() { panel?.orderOut(nil) }
+    // Masquage temporaire par le bouton : le compteur ne réapparaît pas à chaque tick.
+    private func dismiss() {
+        isDismissed = true
+        panel?.orderOut(nil)
+    }
+
+    // Appelé lorsque le compteur n'est plus nécessaire : un prochain compteur pourra réapparaître.
+    func hide() {
+        isDismissed = false
+        panel?.orderOut(nil)
+    }
 }
 
 struct BlockView: View {
@@ -125,16 +139,37 @@ struct BlockView: View {
 
 struct CountdownView: View {
     @ObservedObject var model: CountdownModel
+    var onHide: () -> Void
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(model.title).font(.headline)
-            Text(model.subtitle).font(.caption)
-            Text(model.text).font(.system(size: 34, weight: .bold, design: .monospaced))
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 2) {
+                Text(model.title)
+                    .font(.system(size: 9, weight: .semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 0)
+                Button(action: onHide) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 8, weight: .bold))
+                        .frame(width: 12, height: 12)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PlainButtonStyle())
+                .help("Masquer le compteur")
+            }
+            Text(model.subtitle)
+                .font(.system(size: 7))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Text(model.text)
+                .font(.system(size: 17, weight: .bold, design: .monospaced))
+                .lineLimit(1)
         }
         .foregroundColor(.white)
-        .padding(14)
-        .frame(width: 260, height: 100, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12)
-            .fill(model.urgent ? Color.red.opacity(0.92) : Color.black.opacity(0.82)))
+        .padding(5)
+        .frame(width: 130, height: 58, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8)
+            .fill(model.urgent ? Color.red.opacity(0.96) : Color.black.opacity(0.94)))
     }
 }
