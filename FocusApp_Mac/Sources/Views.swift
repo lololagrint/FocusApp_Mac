@@ -76,6 +76,15 @@ struct DashboardView: View {
                     }
                     Spacer()
                 }
+                HStack {
+                    Stepper(value: Binding(
+                        get: { store.sessionBlockMinutes },
+                        set: { store.sessionBlockMinutes = $0; store.save() }
+                    ), in: 1...180) {
+                        Text("Blocage après session : \(store.sessionBlockMinutes) min")
+                    }
+                    Spacer()
+                }
             }
             .padding(.horizontal, 8)
         }
