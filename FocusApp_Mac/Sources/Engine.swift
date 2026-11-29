@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 
 /// Surveille l'application active chaque seconde, compte le temps, avertit et bloque.
 final class Engine {
@@ -157,46 +158,62 @@ final class Engine {
         let message: String
         switch reason {
         case .daily:
-            message = "Limite des dernières 24 heures atteinte (\\(l.dailyMinutes) min).\\nLe temps se libérera progressivement lorsque les minutes utilisées sortiront de la période glissante de 24 h."
+            message = "Limite des dernières 24 heures atteinte (\(l.dailyMinutes) min).\nLe temps se libérera progressivement lorsque les minutes utilisées sortiront de la période glissante de 24 h."
         case .session:
             let wait = waitMinutes ?? store.sessionBlockMinutes
-            message = "Quota de session atteint (\\(l.sessionMinutes) min).\\nApplication bloquée pendant encore \\(wait) min. Elle sera ensuite déverrouillée automatiquement."
+            message = "Quota de session atteint (\(l.sessionMinutes) min).\nApplication bloquée pendant encore \(wait) min. Elle sera ensuite déverrouillée automatiquement."
         }
 
         let bundleID = l.bundleID
-        // Le timer appelle presentBlock chaque seconde. Ne pas lancer plusieurs
-        // séquences de masquage concurrentes pour la même application.
+        // Le timer appelle presentBlock chaque seconde : une seule séquence à la fois.
         guard hidingBundleID != bundleID else { return }
         hidingBundleID = bundleID
+
+        // Demande l'autorisation Accessibilité à macOS si elle n'est pas accordée.
+        // Sans cette autorisation, le masquage classique reste tenté.
+        let accessibilityOptions = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+        let accessibilityAllowed = AXIsProcessTrustedWithOptions(accessibilityOptions)
+
         hideTargetAndShowAlert(bundleID: bundleID, name: l.name, path: l.path,
-                               message: message, attempt: 0)
+                               message: message, accessibilityAllowed: accessibilityAllowed,
+                               attempt: 0)
     }
 
     private func hideTargetAndShowAlert(bundleID: String, name: String, path: String,
-                                        message: String, attempt: Int) {
+                                        message: String, accessibilityAllowed: Bool, attempt: Int) {
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
-        let visibleApps = apps.filter { !$0.isHidden }
-
-        // hide() peut réussir de façon asynchrone, en particulier lors du
-        // passage depuis un espace plein écran. On vérifie son résultat réel.
-        for app in visibleApps {
+        for app in apps where !app.isHidden {
+            // Méthode standard macOS.
             _ = app.hide()
+
+            // Méthode de secours via Accessibilité, si l'utilisateur l'a autorisée.
+            if accessibilityAllowed {
+                let axApp = AXUIElementCreateApplication(app.processIdentifier)
+                var isSettable = DarwinBoolean(false)
+                if AXUIElementIsAttributeSettable(axApp, kAXHiddenAttribute as CFString,
+                                                  &isSettable) == .success && isSettable.boolValue {
+                    _ = AXUIElementSetAttributeValue(axApp, kAXHiddenAttribute as CFString,
+                                                     kCFBooleanTrue)
+                }
+            }
         }
 
         let stillVisible = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
             .contains { !$0.isHidden }
 
-        if !stillVisible || attempt >= 8 {
+        if !stillVisible || attempt >= 12 {
             hidingBundleID = nil
-            // Ne pas activer FocusControl : l'alerte ne doit pas voler le focus.
+            // L'alerte s'affiche même si macOS refuse le masquage, pour ne pas bloquer l'utilisateur.
             blockWindow.show(name: name, message: message, icon: IconCache.icon(path))
             return
         }
 
-        // Réessayer toutes les 250 ms, jusqu'à environ deux secondes.
+        // Laisser macOS traiter la demande, puis vérifier et réessayer.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             self?.hideTargetAndShowAlert(bundleID: bundleID, name: name, path: path,
-                                         message: message, attempt: attempt + 1)
+                                         message: message, accessibilityAllowed: accessibilityAllowed,
+                                         attempt: attempt + 1)
         }
     }
+}
 }
