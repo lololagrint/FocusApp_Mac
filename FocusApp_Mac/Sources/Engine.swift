@@ -153,6 +153,7 @@ final class Engine {
     }
 
     private var hidingBundleID: String?
+    private var hasRequestedAccessibilityPrompt = false
 
     private func presentBlock(_ l: AppLimit, reason: BlockReason, now: Date, waitMinutes: Int? = nil) {
         let message: String
@@ -169,10 +170,15 @@ final class Engine {
         guard hidingBundleID != bundleID else { return }
         hidingBundleID = bundleID
 
-        // Demande l'autorisation Accessibilité à macOS si elle n'est pas accordée.
-        // Sans cette autorisation, le masquage classique reste tenté.
-        let accessibilityOptions = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        let accessibilityAllowed = AXIsProcessTrustedWithOptions(accessibilityOptions)
+        // Vérifier l'autorisation sans afficher de fenêtre à chaque blocage.
+        // La demande système n'est déclenchée qu'une seule fois par lancement,
+        // et uniquement si l'autorisation n'est pas encore accordée.
+        var accessibilityAllowed = AXIsProcessTrusted()
+        if !accessibilityAllowed && !hasRequestedAccessibilityPrompt {
+            hasRequestedAccessibilityPrompt = true
+            let accessibilityOptions = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+            accessibilityAllowed = AXIsProcessTrustedWithOptions(accessibilityOptions)
+        }
 
         hideTargetAndShowAlert(bundleID: bundleID, name: l.name, path: l.path,
                                message: message, accessibilityAllowed: accessibilityAllowed,
